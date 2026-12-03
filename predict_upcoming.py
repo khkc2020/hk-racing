@@ -522,7 +522,7 @@ def compute_h2h_formline_scores(horses, batch_history_map, target_date_str=None)
                     days_ago = (target_dt - r_dt).days
                 except Exception:
                     days_ago = 60
-            if days_ago < 0 or days_ago > 180:
+            if days_ago < 0 or days_ago > 365:
                 continue
             meetings.setdefault(rid, []).append((hc, row, days_ago))
 
@@ -627,7 +627,7 @@ def compute_h2h_formline_scores(horses, batch_history_map, target_date_str=None)
 def evaluate_pace_and_style(h, past_record, past_runs_list=None, curr_dist=1200):
     runs_to_check = []
     if past_runs_list and isinstance(past_runs_list, list):
-        runs_to_check = past_runs_list[:4]
+        runs_to_check = past_runs_list[:8]
     elif past_record and isinstance(past_record, dict):
         runs_to_check = [past_record]
 
@@ -798,22 +798,24 @@ def evaluate_form_and_transition(horse_code, curr_meta, curr_horse, form_str, av
             last_race_date = last.get("race_date")
             inc_rep = str(last.get("incident_report") or "")
             trouble_kws = ["受困而未能望空", "未能望空", "勒避", "走外疊", "沒有遮擋", "無遮擋", "出閘笨拙", "碰撞", "失去平衡", "嚴重受阻", "受擠迫", "受阻礙", "難以望空", "被帶出外疊", "被迫走外疊"]
-            health_red_kws = ["流鼻血", "心律不正常", "氣管內有很多血", "氣管內有大量血液", "不良於行", "跛行", "呼吸有雜音", "喉部異常"]
-            manner_red_kws = ["搶口", "難以穩定走勢", "嚴重外斜", "嚴重內閃", "直路外斜", "直路內閃", "閘內煩躁", "表現令人失望"]
-
-            if any(kw in inc_rep for kw in health_red_kws):
-                score -= 0.22
-                tags.append("🏥 上仗健康異常 (慎防狀態未復)")
-            elif any(kw in inc_rep for kw in trouble_kws):
+            if any(kw in inc_rep for kw in trouble_kws):
                 try: p_num = int(last.get("place_num") or 99)
                 except: p_num = 99
                 if p_num <= 8:
                     score += 0.18
                     tags.append("🚧 上仗受阻/走外疊蝕位 (隱形實力馬)")
 
-            if any(kw in inc_rep for kw in manner_red_kws):
-                score -= 0.08
-                tags.append("⚠️ 上仗搶口/走規欠佳")
+            # 負面報告排雷：健康異常 / 嚴重走規與情緒問題
+            vet_red_flags = ["流鼻血", "心律不正常", "氣管內有很多血", "氣管內有血", "不良於行", "賽後驗出跛行", "呼吸有雜音"]
+            manner_red_flags = ["嚴重搶口", "搶口", "難以穩定走勢", "直路內閃", "直路外斜", "轉彎外斜", "閘內煩躁不安", "表現令人失望"]
+            matched_vet = next((kw for kw in vet_red_flags if kw in inc_rep), None)
+            matched_manner = next((kw for kw in manner_red_flags if kw in inc_rep), None)
+            if matched_vet:
+                score -= 0.22
+                tags.append(f"🏥 上仗健康異常: {matched_vet} (慎防狀態未復)")
+            elif matched_manner:
+                score -= 0.10
+                tags.append(f"⚠️ 上仗走規欠佳: {matched_manner}")
 
             l400 = last.get("last_400m_sec")
             if l400:
@@ -1530,11 +1532,15 @@ def run_upcoming():
         batch_history_map = {}
         try:
             if horse_codes_list and sb_master:
-                r_batch = sb_master.table("race_results").select("*").in_("horse_code", horse_codes_list).order("race_id", desc=True).limit(len(horse_codes_list) * 6).execute()
+                per_horse_cap = 15
+                r_batch = sb_master.table("race_results").select("*").in_("horse_code", horse_codes_list).order("race_id", desc=True).limit(len(horse_codes_list) * per_horse_cap).execute()
                 for row in (r_batch.data or []):
                     hc = row.get("horse_code")
                     rid = str(row.get("race_id") or "")
                     if hc and rid < race_id:
+                        cur_list = batch_history_map.setdefault(hc, [])
+                        if len(cur_list) >= per_horse_cap:
+                            continue
                         rm = races_meta_cache.get(rid, {})
                         if not row.get("race_date"):
                             if rm.get("race_date"):
@@ -1551,7 +1557,7 @@ def run_upcoming():
                             row["venue"] = rm["venue"]
                         if hc not in batch_past_map:
                             batch_past_map[hc] = row
-                        batch_history_map.setdefault(hc, []).append(row)
+                        cur_list.append(row)
         except Exception as e:
             print(f"  [提示] 批量查詢上仗賽果: {e}")
 
