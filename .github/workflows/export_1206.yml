@@ -1,0 +1,36 @@
+name: 📊 導出12月6日賽事馬匹往績Excel
+
+on:
+  workflow_dispatch:
+
+jobs:
+  export-1206-excel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 檢出代碼庫
+        uses: actions/checkout@v4
+
+      - name: 配置 Python 環境
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: 安裝依賴套件
+        run: |
+          pip install --default-timeout=60 requests beautifulsoup4 pandas openpyxl supabase
+
+      - name: 抓取12月6日排位及近15場往績並生成Excel
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          python export_1206_form.py
+
+      - name: 上傳 Excel 檔案供下載
+        uses: actions/upload-artifact@v4
+        with:
+          name: 2026-12-06-shatin-form-excel
+          path: 2026-12-06_沙田賽事_馬匹往績大全.xlsx
+          if-no-files-found: error
