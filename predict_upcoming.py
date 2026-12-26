@@ -631,7 +631,8 @@ def evaluate_pace_and_style(h, past_record, past_runs_list=None, curr_dist=1200)
     elif past_record and isinstance(past_record, dict):
         runs_to_check = [past_record]
 
-    start_positions = []
+        adj_starts = []
+    raw_starts = []
     late_burst = False
 
     for idx, rec in enumerate(runs_to_check):
@@ -642,32 +643,33 @@ def evaluate_pace_and_style(h, past_record, past_runs_list=None, curr_dist=1200)
         if parts:
             s_pos = parts[0]
             f_pos = parts[-1]
-            # 途程轉換修正：若上仗比今仗長(縮程)，預計早段位置會偏後；若增程則自動偏前
             try:
                 last_d = int(rec.get("distance") or curr_dist)
             except Exception:
                 last_d = curr_dist
-            dist_shift = ((last_d - curr_dist) / 200.0) * 0.85
+            dist_shift = ((last_d - curr_dist) / 200.0) * 0.90
             adj_s_pos = max(1.0, float(s_pos) + dist_shift)
-            start_positions.append(adj_s_pos)
+            raw_starts.append(s_pos)
+            adj_starts.append(adj_s_pos)
             if idx <= 1 and s_pos >= 8 and (s_pos - f_pos >= 5 or f_pos <= 4):
                 late_burst = True
 
     style = "MIDFIELD"
-    if start_positions:
-        sorted_starts = sorted(start_positions)
-        rep_start = (sorted_starts[0] * 0.6 + float(np.median(start_positions)) * 0.4) if len(start_positions) >= 2 else float(start_positions[0])
-        if rep_start <= 1.6 or sorted_starts[0] == 1:
+    if adj_starts:
+        weights = np.array([0.85 ** i for i in range(len(adj_starts))], dtype=float)
+        rep_adj_start = float(np.average(adj_starts, weights=weights))
+        lead_ratio_raw = sum(1 for x in raw_starts if x == 1) / len(raw_starts)
+
+        if rep_adj_start <= 1.8 and lead_ratio_raw >= 0.25:
             style = "LEADER"
-        elif rep_start <= 4.3:
+        elif rep_adj_start <= 4.3:
             style = "PROMINENT"
-        elif rep_start <= 7.5:
+        elif rep_adj_start <= 7.5:
             style = "MIDFIELD"
         else:
             style = "CLOSER"
-    else:
-        if h.get("draw", 7) <= 3 and any(g in str(h.get("gear", "")) for g in ["B", "V", "PC"]):
-            style = "PROMINENT"
+    elif h.get("draw", 7) <= 3 and any(g in str(h.get("gear", "")) for g in ["B", "V", "PC"]):
+        style = "PROMINENT"
 
     return style, late_burst
 
