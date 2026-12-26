@@ -1556,6 +1556,7 @@ def run_upcoming():
             })
 
         def _write_preds():
+            
         c = get_supabase_client()
         clean_payload = [
             {k: v for k, v in row.items() if k not in ("place_odds", "is_top_pick")}
