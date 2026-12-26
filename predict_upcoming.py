@@ -1556,27 +1556,18 @@ def run_upcoming():
             })
 
         def _write_preds():
-            c = get_supabase_client()
-            clean_payload = [
-                {k: v for k, v in row.items() if k not in ("place_odds", "is_top_pick")}
-                for row in final_payload
-            ]
-            try:
-                c.table("race_predictions").upsert(clean_payload, on_conflict="race_id,horse_no").execute()
-            except Exception as e:
-                err_s = str(e)
-                drop_cols = {"place_odds", "is_top_pick"}
-                for opt_col in ["fast_gallop_count", "rest_days", "market_odds", "weight"]:
-                    if opt_col in err_s:
-                        drop_cols.add(opt_col)
-                if len(drop_cols) > 2:
-                    retry_payload = [{k: v for k, v in row.items() if k not in drop_cols} for row in final_payload]
-                    c.table("race_predictions").upsert(retry_payload, on_conflict="race_id,horse_no").execute()
-                else:
-                    c.table("race_predictions").delete().eq("race_id", race_id).execute()
-                    c.table("race_predictions").insert(clean_payload).execute()
+        c = get_supabase_client()
+        clean_payload = [
+            {k: v for k, v in row.items() if k not in ("place_odds", "is_top_pick")}
+            for row in final_payload
+        ]
+        try:
+            c.table("race_predictions").upsert(clean_payload, on_conflict="race_id,horse_no").execute()
+        except Exception:
+            c.table("race_predictions").delete().eq("race_id", race_id).execute()
+            c.table("race_predictions").insert(clean_payload).execute()
 
-        safe_db_op(_write_preds)
+    safe_db_op(_write_preds)
 
         top_h = scored[0]
         odds_count = sum(1 for p in final_payload if p.get("market_odds") is not None)
