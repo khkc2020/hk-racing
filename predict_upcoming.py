@@ -1599,7 +1599,7 @@ def run_upcoming():
             if not valid_payload:
                 return
                 
-                if any(r.get("rating") is None for r in valid_payload):
+            if any(r.get("rating") is None for r in valid_payload):
                 print(f"[WARN] {race_id} 有馬匹 rating 為 None，請核對排位表表頭")
 
             chunk_size = 50
