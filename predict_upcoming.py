@@ -2013,15 +2013,22 @@ def run_upcoming():
                 "fast_gallop_count": item.get("fast_gallop_count", 2)
             })
 
-         def _write_preds():
-            c = create_client(SUPABASE_URL, SUPABASE_KEY)
-            c.table("race_predictions").delete().eq("race_id", race_id).execute()
-            clean_payload = [
-                {k: v for k, v in row.items() if k not in ("place_odds", "is_top_pick")}
-                for row in final_payload
-            ]
-            try:
-                c.table("race_predictions").insert(clean_payload).execute()
+                 def _write_preds():
+         c = create_client(SUPABASE_URL, SUPABASE_KEY)
+         c.table("race_predictions").delete().eq("race_id", race_id).execute()
+         clean_payload = [
+             {k: v for k, v in row.items() if k not in ("place_odds", "is_top_pick")}
+             for row in final_payload
+         ]
+         try:
+             c.table("race_predictions").insert(clean_payload).execute()
+         except Exception as e:
+             err_s = str(e)
+             for opt_col in ["fast_gallop_count", "rest_days", "market_odds", "weight"]:
+                 if opt_col in err_s:
+                     clean_payload = [{k: v for k, v in row.items() if k != opt_col} for row in clean_payload]
+             c.table("race_predictions").insert(clean_payload).execute()
+             
             except Exception as e:
                 err_s = str(e)
                 for opt_col in ["fast_gallop_count", "rest_days", "market_odds", "weight"]:
