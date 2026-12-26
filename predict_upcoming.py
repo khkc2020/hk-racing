@@ -1555,7 +1555,7 @@ def run_upcoming():
                 "fast_gallop_count": item.get("fast_gallop_count", 2)
             })
 
-        def _write_preds():
+            def _write_preds():
             
         c = get_supabase_client()
         clean_payload = [
