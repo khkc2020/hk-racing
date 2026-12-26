@@ -2002,7 +2002,17 @@ def run_upcoming():
         def _write_preds():
             c = create_client(SUPABASE_URL, SUPABASE_KEY)
             c.table("race_predictions").delete().eq("race_id", race_id).execute()
-            clean_payload = [{k: v for k, v in row.items() if k != "place_odds"} for row in final_payload]
+                    clean_payload = [
+                        {k: v for k, v in row.items() if k not in ("place_odds", "is_top_pick")}
+                for row in final_payload
+            ]
+```[span_1](start_span)[span_1](end_span)
+
+### 3. 前端／查詢核對
+* **前三主力**：改用 `predicted_rank <= 3`
+* **正期望值（EV）**：繼續用 `is_value_bet`
+
+改完跑一次 `predict_upcoming.py`，只要冇欄位 schema 報錯同埋 `race_predictions` 正常寫入，就算搞掂[span_2](start_span)[span_2](end_span)。
             try:
                 c.table("race_predictions").insert(clean_payload).execute()
             except Exception as e:
