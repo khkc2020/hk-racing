@@ -1555,20 +1555,18 @@ def run_upcoming():
                 "fast_gallop_count": item.get("fast_gallop_count", 2)
             })
 
-            def _write_preds():
-            
-        c = get_supabase_client()
-        clean_payload = [
-            {k: v for k, v in row.items() if k not in ("place_odds", "is_top_pick")}
-            for row in final_payload
-        ]
-        try:
-            c.table("race_predictions").upsert(clean_payload, on_conflict="race_id,horse_no").execute()
-        except Exception:
-            c.table("race_predictions").delete().eq("race_id", race_id).execute()
-            c.table("race_predictions").insert(clean_payload).execute()
-
-    safe_db_op(_write_preds)
+        def _write_preds():
+            c = get_supabase_client()
+            clean_payload = [
+                {k: v for k, v in row.items() if k not in ("place_odds", "is_top_pick")}
+                for row in final_payload
+            ]
+            try:
+                c.table("race_predictions").upsert(clean_payload, on_conflict="race_id,horse_no").execute()
+            except Exception:
+                c.table("race_predictions").delete().eq("race_id", race_id).execute()
+                c.table("race_predictions").insert(clean_payload).execute()
+        safe_db_op(_write_preds)
 
         top_h = scored[0]
         odds_count = sum(1 for p in final_payload if p.get("market_odds") is not None)
