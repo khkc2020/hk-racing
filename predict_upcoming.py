@@ -1572,6 +1572,20 @@ def run_upcoming():
             st, lb = evaluate_pace_and_style(h, past, past_list, curr_dist=dist)
             horse_styles[h_no] = st
             horse_late_bursts[h_no] = lb
+            
+        if race_no == 1:
+            h5 = next((h for h in horses if h["horse_no"] == 5), None)
+            if h5:
+                h5_runs = batch_history_map.get(h5["horse_code"], [])
+                print(
+                    "DEBUG H5:",
+                    h5["horse_no"], h5["horse_name"],
+                    "code=", h5.get("horse_code"),
+                    "style=", horse_styles.get(5),
+                    "runs=", len(h5_runs),
+                    "pos=", [r.get("running_position") for r in h5_runs[:6]],
+                    "dist=", [r.get("distance") for r in h5_runs[:6]],
+                )
 
         h2h_bonuses_map, h2h_tags_map = compute_h2h_formline_scores(horses, batch_history_map, target_date_str=target_date)
 
