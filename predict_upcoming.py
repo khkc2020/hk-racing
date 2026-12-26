@@ -1557,51 +1557,60 @@ def run_upcoming():
 
         def _write_preds():
             c = get_supabase_client()
-            clean_payload = [
-                {k: v for k, v in row.items() if k not in ("place_odds", "is_top_pick")}
-                for row in final_payload
-            ]
-            valid_payload = [
-                row for row in clean_payload
-                if row.get("race_id") and row.get("horse_no") is not None and str(row.get("horse_no")).strip() != ""
-            ]
-            dropped = len(clean_payload) - len(valid_payload)
-            if dropped > 0:
-                print(f"[WARN] 跳過 {dropped} 筆缺少 race_id 或 horse_no 的預測列")
+
+            missing_race_id = 0
+            missing_horse_no = 0
+            valid_payload = []
+
+            for row in final_payload:
+                clean_row = {
+                    k: v for k, v in row.items()
+                    if k not in ("place_odds", "is_top_pick")
+                }
+                rid = clean_row.get("race_id")
+                hno = clean_row.get("horse_no")
+
+                if not rid:
+                    missing_race_id += 1
+                    continue
+                if hno is None or str(hno).strip() == "":
+                    missing_horse_no += 1
+                    continue
+
+                valid_payload.append(clean_row)
+
+            if missing_race_id or missing_horse_no:
+                print(
+                    f"[WARN] 跳過預測列: race_id={race_id!r}, "
+                    f"missing_race_id={missing_race_id}, missing_horse_no={missing_horse_no}"
+                )
+
             if not valid_payload:
                 return
-            try:
-                c.table("race_predictions").upsert(valid_payload, on_conflict="race_id,horse_no").execute()
-            except Exception:
-                c.table("race_predictions").delete().eq("race_id", race_id).execute()
-                c.table("race_predictions").insert(valid_payload).execute()
-        safe_db_op(_write_preds)
-    c = get_supabase_client()
-    clean_payload = [
-        {k: v for k, v in row.items() if k not in ("place_odds", "is_top_pick")}
-        for row in final_payload
-    ]
 
-    # 防呆：過濾走冇 race_id 或冇有效 horse_no 嘅列，避免寫入 NULL 殘留
-    valid_payload = [
-        row for row in clean_payload
-        if row.get("race_id") and row.get("horse_no") is not None
-    ]
+            chunk_size = 50
+            for i in range(0, len(valid_payload), chunk_size):
+                chunk = valid_payload[i : i + chunk_size]
+                try:
+                    c.table("race_predictions").upsert(
+                        chunk, on_conflict="race_id,horse_no"
+                    ).execute()
+                except Exception as chunk_err:
+                    print(
+                        f"[WARN] chunk upsert 失敗 ({i}..{i + len(chunk)}), "
+                        f"改用逐筆重試: {chunk_err}"
+                    )
+                    for item in chunk:
+                        try:
+                            c.table("race_predictions").upsert(
+                                item, on_conflict="race_id,horse_no"
+                            ).execute()
+                        except Exception as item_err:
+                            print(
+                                f"[ERROR] 寫入失敗 race_id={item.get('race_id')} "
+                                f"horse_no={item.get('horse_no')}: {item_err}"
+                            )
 
-    dropped = len(clean_payload) - len(valid_payload)
-    if dropped > 0:
-        print(f"[WARN] 跳過 {dropped} 筆缺少 race_id 或 horse_no 的預測列")
-
-    if not valid_payload:
-        return
-
-    try:
-        c.table("race_predictions").upsert(
-            valid_payload, on_conflict="race_id,horse_no"
-        ).execute()
-    except Exception:
-        c.table("race_predictions").delete().eq("race_id", race_id).execute()
-        c.table("race_predictions").insert(valid_payload).execute()
         safe_db_op(_write_preds)
 
         top_h = scored[0]
