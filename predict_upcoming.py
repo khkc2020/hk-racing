@@ -1556,6 +1556,26 @@ def run_upcoming():
             })
 
         def _write_preds():
+            c = get_supabase_client()
+            clean_payload = [
+                {k: v for k, v in row.items() if k not in ("place_odds", "is_top_pick")}
+                for row in final_payload
+            ]
+            valid_payload = [
+                row for row in clean_payload
+                if row.get("race_id") and row.get("horse_no") is not None and str(row.get("horse_no")).strip() != ""
+            ]
+            dropped = len(clean_payload) - len(valid_payload)
+            if dropped > 0:
+                print(f"[WARN] 跳過 {dropped} 筆缺少 race_id 或 horse_no 的預測列")
+            if not valid_payload:
+                return
+            try:
+                c.table("race_predictions").upsert(valid_payload, on_conflict="race_id,horse_no").execute()
+            except Exception:
+                c.table("race_predictions").delete().eq("race_id", race_id).execute()
+                c.table("race_predictions").insert(valid_payload).execute()
+        safe_db_op(_write_preds)
     c = get_supabase_client()
     clean_payload = [
         {k: v for k, v in row.items() if k not in ("place_odds", "is_top_pick")}
