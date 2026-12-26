@@ -971,7 +971,7 @@ def fetch_race_horses(date_hkjc, venue, race_no):
                 elif raw_rd in ("", "-", "—", "–"):
                     rd_val = None
             if "rest_days" in h_idx and len(tds) > h_idx["rest_days"]:
-                raw_rd = re.sub(r"[\s\u3000]+", "", tds[h_idx["rest_days"]].get_text(" ", strip=True))
+                raw_rd = re.sub(r"[\s\u3000]+", "", str(tds[h_idx["rest_days"]]))
                 if re.fullmatch(r"\d+", raw_rd):
                     rd_val = int(raw_rd)
                 elif raw_rd in ("", "-", "—", "–"):
