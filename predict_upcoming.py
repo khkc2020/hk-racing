@@ -2023,7 +2023,6 @@ def run_upcoming():
             try:
                 c.table("race_predictions").insert(clean_payload).execute()
             except Exception as e:
-            except Exception as e:
                 err_s = str(e)
                 for opt_col in ["fast_gallop_count", "rest_days", "market_odds", "weight"]:
                     if opt_col in err_s:
