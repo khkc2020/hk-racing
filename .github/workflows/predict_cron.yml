@@ -44,6 +44,6 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
-          DEBUG_H5: "1"
+          DEBUG_H5: "0"
         run: |
           python predict_upcoming.py
