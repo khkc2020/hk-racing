@@ -536,7 +536,7 @@ def evaluate_form_and_transition(horse_code, curr_meta, curr_horse, form_str, av
     tags = []
     last_race_date = None
     rest_days = curr_horse.get("rest_days")
-    rating = curr_horse["rating"]
+    rating = curr_horse["rating"] if curr_horse.get("rating") is not None else avg_rating
 
     if form_str and form_str != "-":
         runs = [int(r.strip()) for r in form_str.split("/") if r.strip().isdigit()]
@@ -696,7 +696,7 @@ def evaluate_form_and_transition(horse_code, curr_meta, curr_horse, form_str, av
     except Exception:
         pass
 
-    return score, list(set(tags)), last_race_date, (rest_days if rest_days is not None else 0)
+    return score, list(set(tags)), last_race_date, rest_days
 
 
 def detect_upcoming_meeting():
@@ -877,33 +877,36 @@ def fetch_race_horses(date_hkjc, venue, race_no):
         header_tr = tb.find("tr")
         if not header_tr:
             continue
-        headers = [th.text.strip() for th in header_tr.find_all(["th", "td"])]
+        def _norm_hdr(s):
+            return re.sub(r"[\s\u3000]+", "", s or "")
+
+        headers = [_norm_hdr(th.get_text(" ", strip=True)) for th in header_tr.find_all(["th", "td"])]
         h_idx = {}
         for i, h in enumerate(headers):
-            hl = h.lower().strip()
-            if ("馬匹編號" in h or "馬號" in h or hl == "no.") and "horse_no" not in h_idx:
+            hl = h.lower()
+            if (h in ("馬匹編號", "馬號") or hl == "no.") and "horse_no" not in h_idx:
                 h_idx["horse_no"] = i
             elif "馬名" in h and "綵衣" not in h and "horse_name" not in h_idx:
                 h_idx["horse_name"] = i
-            elif "烙號" in h and "horse_code" not in h_idx:
+            elif h == "烙號" and "horse_code" not in h_idx:
                 h_idx["horse_code"] = i
-            elif "負磅" in h and "+/-" not in h and "weight" not in h_idx:
+            elif h == "負磅" and "weight" not in h_idx:
                 h_idx["weight"] = i
-            elif "騎師" in h and "jockey" not in h_idx:
+            elif h == "騎師" and "jockey" not in h_idx:
                 h_idx["jockey"] = i
-            elif "檔位" in h and "draw" not in h_idx:
+            elif h == "檔位" and "draw" not in h_idx:
                 h_idx["draw"] = i
-            elif "練馬師" in h and "trainer" not in h_idx:
+            elif h == "練馬師" and "trainer" not in h_idx:
                 h_idx["trainer"] = i
-            elif "評分" in h and "+/-" not in h and "rating" not in h_idx:
+            elif h == "評分" and "rating" not in h_idx:
                 h_idx["rating"] = i
-            elif "配備" in h and "gear" not in h_idx:
+            elif h == "配備" and "gear" not in h_idx:
                 h_idx["gear"] = i
             elif ("排位體重" in h or "體重" in h) and "+/-" in h and "weight_diff" not in h_idx:
                 h_idx["weight_diff"] = i
-            elif "6次近績" in h or "近績" in h:
+            elif "6次近績" in h or h == "近績":
                 h_idx["form"] = i
-            elif ("距今日數" in h or "休息" in h or "日數" in h) and "rest_days" not in h_idx:
+            elif h == "上賽距今日數" and "rest_days" not in h_idx:
                 h_idx["rest_days"] = i
 
         if "horse_no" not in h_idx or "horse_name" not in h_idx:
@@ -941,28 +944,32 @@ def fetch_race_horses(date_hkjc, venue, race_no):
                     dr = int(dm.group(0))
 
             tr_name = tds[h_idx["trainer"]] if "trainer" in h_idx and len(tds) > h_idx["trainer"] else ""
-            rt = 40
+            rt = None
             if "rating" in h_idx and len(tds) > h_idx["rating"]:
-                rm = re.search(r"\d+", tds[h_idx["rating"]])
-                if rm:
-                    rt = int(rm.group(0))
+                raw_rt = re.sub(r"[\s\u3000]+", "", tds[h_idx["rating"]].get_text(" ", strip=True))
+                if re.fullmatch(r"\d+", raw_rt):
+                    rt = int(raw_rt)
 
-            gr = tds[h_idx["gear"]] if "gear" in h_idx and len(tds) > h_idx["gear"] else "-"
-            form_val = tds[h_idx["form"]] if "form" in h_idx and len(tds) > h_idx["form"] else "-"
+            gr = tds[h_idx["gear"]].get_text(" ", strip=True) if "gear" in h_idx and len(tds) > h_idx["gear"] else "-"
+            if not gr:
+                gr = "-"
+            form_val = tds[h_idx["form"]].get_text(" ", strip=True) if "form" in h_idx and len(tds) > h_idx["form"] else "-"
+            if not form_val:
+                form_val = "-"
 
             wd_val = None
             if "weight_diff" in h_idx and len(tds) > h_idx["weight_diff"]:
-                wdm = re.search(r"[-+]?\d+", tds[h_idx["weight_diff"]])
+                wdm = re.search(r"[-+]?\d+", tds[h_idx["weight_diff"]].get_text(" ", strip=True))
                 if wdm:
                     wd_val = int(wdm.group(0))
 
             rd_val = None
             if "rest_days" in h_idx and len(tds) > h_idx["rest_days"]:
-                raw_rd = tds[h_idx["rest_days"]].strip()
-                if raw_rd.isdigit():
+                raw_rd = re.sub(r"[\s\u3000]+", "", tds[h_idx["rest_days"]].get_text(" ", strip=True))
+                if re.fullmatch(r"\d+", raw_rd):
                     rd_val = int(raw_rd)
-                elif "初" in raw_rd or raw_rd == "-":
-                    rd_val = 0
+                elif raw_rd in ("", "-", "—", "–"):
+                    rd_val = None
 
             if h_no not in runners_map:
                 runners_map[h_no] = {
@@ -1168,7 +1175,8 @@ def run_upcoming():
             "race_class": meta["race_class"]
         }).execute())
 
-        avg_r = sum(float(h["rating"]) for h in horses) / len(horses)
+        valid_ratings = [float(h["rating"]) for h in horses if h.get("rating") is not None]
+        avg_r = (sum(valid_ratings) / len(valid_ratings)) if valid_ratings else 60.0
 
         horse_styles = {}
         horse_late_bursts = {}
@@ -1268,12 +1276,15 @@ def run_upcoming():
             h_no = h["horse_no"]
             h_tags = []
 
+            card_rest_days = h.get("rest_days")
             s_form_trans, f_tags, last_race_date, calc_rest_days = evaluate_form_and_transition(
                 h["horse_code"], meta, h, h["form"], avg_r, sb_master,
                 past_record=horse_past_cache.get(h_no), target_date=target_date
             )
-            h["rest_days"] = calc_rest_days
-            pillar_1 = ((float(h["rating"]) - avg_r) / 7.0) * 0.55 + s_form_trans * 0.45
+            final_rest_days = card_rest_days if card_rest_days is not None else calc_rest_days
+            h["rest_days"] = final_rest_days
+            curr_rating = float(h["rating"]) if h.get("rating") is not None else avg_r
+            pillar_1 = ((curr_rating - avg_r) / 7.0) * 0.55 + s_form_trans * 0.45
             h_tags.extend(f_tags)
 
             if is_hv:
@@ -1517,7 +1528,7 @@ def run_upcoming():
                 "weight": h["weight"], "win_probability": safe_win_prob, "gear": h["gear"],
                 "rating": h["rating"], "smart_tags": list(set(tags)), "combo_synergy": safe_ev_pct,
                 "market_odds": db_market_odd, "place_odds": pla_odd, "is_value_bet": is_val,
-                "rest_days": h.get("rest_days", 0), "fast_gallop_count": h.get("fast_gallop_count", 2)
+                "rest_days": h.get("rest_days"), "fast_gallop_count": h.get("fast_gallop_count", 2)
             })
 
         scored.sort(key=lambda x: x["win_probability"], reverse=True)
@@ -1587,6 +1598,9 @@ def run_upcoming():
 
             if not valid_payload:
                 return
+                
+                if any(r.get("rating") is None for r in valid_payload):
+                print(f"[WARN] {race_id} 有馬匹 rating 為 None，請核對排位表表頭")
 
             chunk_size = 50
             for i in range(0, len(valid_payload), chunk_size):
