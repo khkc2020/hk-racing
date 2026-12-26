@@ -1811,17 +1811,11 @@ def run_upcoming():
                     if odds_drop_pct >= 20.0:
                         odds_velocity_bonus = +0.15
                         h_tags.append(f"🔥 聰明錢落飛 (-{int(odds_drop_pct)}%)")
-                    elif prev_had_inflow and win_odd <= prev_win * 1.05:
-                        odds_velocity_bonus = +0.15
-                        existing_drop_tag = next((t for t in prev_tags if "聰明錢落飛" in str(t)), "🔥 聰明錢落飛")
-                        h_tags.append(existing_drop_tag)
-                    elif odds_drop_pct <= -25.0:
-                        odds_velocity_bonus = -0.10
+                    elif odds_drop_pct <= -12.0:
+                        odds_velocity_bonus = -0.10 if prev_had_inflow else -0.06
                         h_tags.append(f"❄️ 資金冷卻回飛 (+{int(abs(odds_drop_pct))}%)")
             elif prev_had_inflow:
-                odds_velocity_bonus = +0.15
-                existing_drop_tag = next((t for t in prev_tags if "聰明錢落飛" in str(t)), "🔥 聰明錢落飛")
-                h_tags.append(existing_drop_tag)
+                h_tags.append("⏳ 曾有落飛紀錄(待新盤確認)")
 
             wp_divergence_bonus = 0.0
             p_prob_actual = pla_mkt_probs_map.get(h_no, 0.0)
@@ -1992,7 +1986,8 @@ def run_upcoming():
                 "weight": item["weight"],
                 "win_probability": item["win_probability"],
                 "predicted_rank": rank,
-                "is_value_bet": item["is_value_bet"] or (rank <= 3),
+                "is_value_bet": bool(item["is_value_bet"]),
+                "is_top_pick": rank <= 3,
                 "gear": item["gear"],
                 "rating": item["rating"],
                 "smart_tags": item["smart_tags"],
