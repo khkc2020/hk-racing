@@ -946,24 +946,30 @@ def fetch_race_horses(date_hkjc, venue, race_no):
             tr_name = tds[h_idx["trainer"]] if "trainer" in h_idx and len(tds) > h_idx["trainer"] else ""
             rt = None
             if "rating" in h_idx and len(tds) > h_idx["rating"]:
-                raw_rt = re.sub(r"[\s\u3000]+", "", tds[h_idx["rating"]].get_text(" ", strip=True))
+                raw_rt = re.sub(r"[\s\u3000]+", "", str(tds[h_idx["rating"]]))
                 if re.fullmatch(r"\d+", raw_rt):
                     rt = int(raw_rt)
 
-            gr = tds[h_idx["gear"]].get_text(" ", strip=True) if "gear" in h_idx and len(tds) > h_idx["gear"] else "-"
+            gr = str(tds[h_idx["gear"]]).strip() if "gear" in h_idx and len(tds) > h_idx["gear"] else "-"
             if not gr:
                 gr = "-"
-            form_val = tds[h_idx["form"]].get_text(" ", strip=True) if "form" in h_idx and len(tds) > h_idx["form"] else "-"
+            form_val = str(tds[h_idx["form"]]).strip() if "form" in h_idx and len(tds) > h_idx["form"] else "-"
             if not form_val:
                 form_val = "-"
 
             wd_val = None
             if "weight_diff" in h_idx and len(tds) > h_idx["weight_diff"]:
-                wdm = re.search(r"[-+]?\d+", tds[h_idx["weight_diff"]].get_text(" ", strip=True))
+                wdm = re.search(r"[-+]?\d+", str(tds[h_idx["weight_diff"]]))
                 if wdm:
                     wd_val = int(wdm.group(0))
 
             rd_val = None
+            if "rest_days" in h_idx and len(tds) > h_idx["rest_days"]:
+                raw_rd = re.sub(r"[\s\u3000]+", "", str(tds[h_idx["rest_days"]]))
+                if re.fullmatch(r"\d+", raw_rd):
+                    rd_val = int(raw_rd)
+                elif raw_rd in ("", "-", "—", "–"):
+                    rd_val = None
             if "rest_days" in h_idx and len(tds) > h_idx["rest_days"]:
                 raw_rd = re.sub(r"[\s\u3000]+", "", tds[h_idx["rest_days"]].get_text(" ", strip=True))
                 if re.fullmatch(r"\d+", raw_rd):
